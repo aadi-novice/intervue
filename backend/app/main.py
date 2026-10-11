@@ -12,6 +12,7 @@ from app.api import (
     candidate,
     compliance,
     dashboard,
+    greenhouse,
     health,
     internal,
     integrations,
@@ -93,5 +94,6 @@ app.include_router(calendar.router)
 app.include_router(notifications.router)
 app.include_router(compliance.router)
 app.include_router(integrations.router)
+app.include_router(greenhouse.router)
 app.include_router(public.router)
 app.include_router(internal.router)

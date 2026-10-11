@@ -15,6 +15,7 @@ celery_app = Celery(
         "app.worker.tasks.calendar",
         "app.worker.tasks.compliance",
         "app.worker.tasks.integrations",
+        "app.worker.tasks.greenhouse",
     ],
 )
 
@@ -40,6 +41,10 @@ celery_app.conf.update(
         },
         "calendar-renew-watches": {"task": "calendar.renew_watches", "schedule": 3600.0},
         "webhooks-retry-due": {"task": "webhooks.retry_due", "schedule": 60.0},
+        "greenhouse-sync": {
+            "task": "greenhouse.sync_all",
+            "schedule": float(settings.greenhouse_sync_minutes * 60),
+        },
         "retention-nightly": {"task": "compliance.retention_nightly", "schedule": crontab(hour=3, minute=0)},
     },
 )

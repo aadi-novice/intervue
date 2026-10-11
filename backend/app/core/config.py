@@ -134,6 +134,9 @@ class Settings(BaseSettings):
     webhook_disable_after_failures: int = 20
     api_rate_limit_per_hour: int = 600  # per public API key
 
+    # Greenhouse ATS import (beat interval)
+    greenhouse_sync_minutes: int = 30
+
     # Calendar auto-join
     calendar_sync_minutes: int = 5
     calendar_window_days: int = 14

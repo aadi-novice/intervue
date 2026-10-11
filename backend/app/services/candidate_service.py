@@ -188,6 +188,9 @@ def erase_candidate(
     db.query(AIRun).filter(AIRun.org_id == ctx.org_id, AIRun.candidate_id == c.id).update(
         {"result": None, "candidate_id": None}, synchronize_session=False
     )
+    from app.services.greenhouse import service as greenhouse_service
+
+    greenhouse_service.tombstone_candidate(db, ctx.org_id, c.id)  # keep the external id only
     db.delete(c)  # ORM cascades: analyses, resume profile, interviews (+participants, notes, bot sessions)
     audit_service.record(db, ctx, action, "candidate", candidate_id, **receipt)
     db.commit()

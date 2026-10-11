@@ -202,6 +202,9 @@ def analyze_interview(db: Session, org_id: int, interview_id: int) -> Analysis:
         "confidence_score": analysis.confidence_score,
         "hiring_recommendation": analysis.hiring_recommendation,
     })
+    from app.services.greenhouse import service as greenhouse_service
+
+    greenhouse_service.queue_push(db, org_id, cand.id, analysis.id)  # no-op unless enabled
     return analysis
 
 

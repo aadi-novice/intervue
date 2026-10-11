@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -56,3 +56,61 @@ class ApiKey(Base, TimestampMixin, OrgScopedMixin):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class GreenhouseConnection(Base, TimestampMixin, OrgScopedMixin):
+    """One Greenhouse (Harvest v3, OAuth client credentials) connection per organization."""
+
+    __tablename__ = "greenhouse_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    credentials_enc: Mapped[str] = mapped_column(Text, nullable=False)  # Fernet JSON {client_id, client_secret}
+    hint: Mapped[str] = mapped_column(String(8), nullable=False, default="")  # last 4 chars of the secret
+    sub_user_id: Mapped[str | None] = mapped_column(String(20))  # optional `sub` for the token request
+    push_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    push_user_id: Mapped[str | None] = mapped_column(String(20))  # note author (Harvest `user_id`)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="idle")  # idle|syncing|ok|error
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_push_error: Mapped[str | None] = mapped_column(Text)
+    last_stats: Mapped[dict | None] = mapped_column(JSON)
+    connected_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class GreenhouseJobMap(Base, TimestampMixin, OrgScopedMixin):
+    """Greenhouse job -> Intervue role. Only mapped jobs are imported."""
+
+    __tablename__ = "greenhouse_job_maps"
+    __table_args__ = (UniqueConstraint("org_id", "gh_job_id", name="uq_gh_job_maps_org_job"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    gh_job_id: Mapped[str] = mapped_column(String(20), nullable=False)
+    gh_job_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True)
+
+
+class GreenhouseApplication(Base, TimestampMixin, OrgScopedMixin):
+    """External-id mapping for idempotent re-sync.
+
+    When the candidate is erased the row is kept as a tombstone: status 'erased', the Greenhouse
+    application id only, every other column cleared (no personal data), so re-sync never
+    resurrects them.
+    """
+
+    __tablename__ = "greenhouse_applications"
+    __table_args__ = (UniqueConstraint("org_id", "gh_application_id", name="uq_gh_apps_org_app"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    gh_application_id: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="imported")  # imported|erased
+    candidate_id: Mapped[int | None] = mapped_column(
+        ForeignKey("candidates.id", ondelete="SET NULL"), index=True
+    )
+    gh_candidate_id: Mapped[str | None] = mapped_column(String(20))
+    gh_job_id: Mapped[str | None] = mapped_column(String(20))
+    last_stage: Mapped[str | None] = mapped_column(String(200))  # last Greenhouse stage seen
+    resume_attachment_id: Mapped[str | None] = mapped_column(String(20))
+    pushed_analysis_id: Mapped[int | None] = mapped_column(Integer)
