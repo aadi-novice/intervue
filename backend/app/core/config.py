@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     openrouter_api_key: str = Field("", validation_alias=AliasChoices("OPENROUTER_API_KEY", "OPENROUTER_APIKEY"))
     openrouter_model: str = ""  # when the gateway is OpenRouter, used for every chat purpose
     llm_base_url: str = ""
+    llm_reasoning_effort: str = "low"  # OpenRouter only: minimal|low|medium|high ("" = model default)
+    llm_max_output_tokens: int = 12000  # hard cap per chat call; gateways reserve credit for the full max otherwise
     model_resume_parse: str = "gpt-4.1-mini"
     model_analysis: str = "gpt-4.1-mini"
     model_rank: str = "gpt-4.1-mini"

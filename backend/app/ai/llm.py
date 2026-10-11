@@ -90,7 +90,10 @@ def _gateway_extra() -> dict:
     """OpenRouter: only route to providers that honour json_schema, and return the real cost."""
     if not _is_openrouter():
         return {}
-    return {"extra_body": {"provider": {"require_parameters": True}, "usage": {"include": True}}}
+    body: dict = {"provider": {"require_parameters": True}, "usage": {"include": True}}
+    if settings.llm_reasoning_effort:
+        body["reasoning"] = {"effort": settings.llm_reasoning_effort}
+    return {"extra_body": body}
 
 
 def compute_cost(model: str, input_tokens: int, output_tokens: int) -> Decimal:
@@ -178,7 +181,7 @@ def complete_json(
     try:
         resp = get_client().chat.completions.parse(
             model=model, messages=messages, response_format=schema, temperature=temperature,
-            **_gateway_extra(),
+            max_completion_tokens=settings.llm_max_output_tokens, **_gateway_extra(),
         )
         msg = resp.choices[0].message
         if msg.refusal:
