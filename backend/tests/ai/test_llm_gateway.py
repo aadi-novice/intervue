@@ -124,3 +124,39 @@ def test_embed_records_run_and_orders_by_index(db_session, org):
 
 def test_unknown_model_cost_is_zero():
     assert llm.compute_cost("mystery-model", 10, 10) == Decimal("0")
+
+
+def test_openrouter_key_alone_selects_openrouter_base_url(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "openrouter_api_key", "or-test-key")
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    llm.get_client.cache_clear()
+    try:
+        client = llm.get_client()
+        assert "openrouter.ai" in str(client.base_url)
+        assert llm._gateway_extra()["extra_body"]["provider"]["require_parameters"] is True
+    finally:
+        llm.get_client.cache_clear()
+
+
+def test_plain_openai_key_sends_no_gateway_extras(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "openai_api_key", "sk-test")
+    monkeypatch.setattr(settings, "openrouter_api_key", "")
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    llm.get_client.cache_clear()
+    try:
+        assert llm._gateway_extra() == {}
+    finally:
+        llm.get_client.cache_clear()
+
+
+def test_gateway_reported_cost_beats_price_table():
+    class U:
+        cost = 0.0042
+
+    assert llm._cost("z-ai/glm-whatever", U(), 10, 10) == Decimal("0.0042")
+    assert llm._cost("gpt-4.1-mini", object(), 1000, 500) == Decimal("0.00120")

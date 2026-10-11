@@ -1,0 +1,47 @@
+0:00 - Priya Raman (Interviewer)
+Thanks for joining, Arjun. I'm Priya, I lead the platform team. Today I'd like to talk through your recent work and then do a short design discussion. Does that sound good?
+
+0:12 - Arjun Mehta (Candidate)
+Sounds great, thanks for having me.
+
+0:18 - Priya Raman (Interviewer)
+Your resume says you led the migration of a payments service from a monolith to separate services. Can you walk me through that?
+
+0:30 - Arjun Mehta (Candidate)
+Sure. At my last company the payments code lived inside a Django monolith and deploys were blocking everyone. I proposed extracting it behind an internal API. I wrote the design doc, split the work across three engineers, and we moved traffic over gradually using a feature flag, five percent, then twenty five, then everything. We finished in about four months and p95 latency on the checkout call dropped from roughly 900 milliseconds to 350.
+
+1:25 - Priya Raman (Interviewer)
+How did you handle data consistency between the old and the new service during the migration?
+
+1:35 - Arjun Mehta (Candidate)
+Honestly the first approach was naive. We dual-wrote to both databases and found drift within a week. After that we moved to an outbox pattern, so the monolith wrote events in the same transaction and a worker published them. I did not design the outbox itself, a colleague did, but I ran the reconciliation job that compared both sides every night until we were confident.
+
+2:30 - Priya Raman (Interviewer)
+Your resume also mentions Kubernetes. How deep is your experience there?
+
+2:38 - Arjun Mehta (Candidate)
+Moderate. I have deployed services and written Helm charts and debugged crash loops, but I have not operated a cluster myself. The platform team handled the cluster. I would not call myself an expert.
+
+3:05 - Priya Raman (Interviewer)
+Fair answer. Let's do a design question. Design a rate limiter for a public API used by thousands of customers.
+
+3:15 - Arjun Mehta (Candidate)
+I'd start by asking what we limit on, per API key, per IP, or both, and whether limits differ by plan. Assuming per key, I would use a token bucket stored in Redis, with the key being the API key and a small Lua script so the read and decrement happen atomically. For multiple API servers that gives a shared view. The trade-off is one extra Redis round trip per request, so I'd keep it in the same region and add a short local cache for obviously over-limit keys.
+
+4:20 - Priya Raman (Interviewer)
+What happens when Redis is down?
+
+4:26 - Arjun Mehta (Candidate)
+That's a product decision. For a public API I would fail open with a conservative local limit per instance, and alert, because blocking all customers is worse than briefly over-serving. For something like a login endpoint I would fail closed.
+
+5:05 - Priya Raman (Interviewer)
+Good. Last question, tell me about a time you disagreed with a teammate.
+
+5:12 - Arjun Mehta (Candidate)
+A teammate wanted to adopt a new message queue for a small feature. I thought operating another system was not worth it. We wrote down the load numbers together, and a Postgres-backed queue was enough, so we shipped that. We agreed to revisit if volume grew tenfold.
+
+5:50 - Priya Raman (Interviewer)
+Thanks Arjun, that's all from me. Any questions for us?
+
+5:56 - Arjun Mehta (Candidate)
+Yes, what does on-call look like for the team?

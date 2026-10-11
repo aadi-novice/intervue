@@ -37,6 +37,9 @@ class Settings(BaseSettings):
 
     # LLM
     openai_api_key: str = ""
+    # OpenRouter (or any OpenAI-compatible gateway). If only OPENROUTER_API_KEY is set the base URL defaults to OpenRouter.
+    openrouter_api_key: str = ""
+    llm_base_url: str = ""
     model_resume_parse: str = "gpt-4.1-mini"
     model_analysis: str = "gpt-4.1-mini"
     model_rank: str = "gpt-4.1-mini"

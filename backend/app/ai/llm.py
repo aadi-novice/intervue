@@ -22,6 +22,7 @@ from app.db import session as db_session
 from app.models.ai_run import AIRun
 
 log = logging.getLogger(__name__)
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
 T = TypeVar("T", bound=BaseModel)
 
 # USD per 1M tokens (input, output). Unknown models are recorded with cost 0 + a warning.
@@ -54,9 +55,28 @@ class LLMError(Exception):
 def get_client():
     from openai import OpenAI
 
-    if not settings.openai_api_key:
-        raise LLMError("OPENAI_API_KEY is not configured")
-    return OpenAI(api_key=settings.openai_api_key, max_retries=2, timeout=120)
+    api_key = settings.openai_api_key or settings.openrouter_api_key
+    if not api_key:
+        raise LLMError("OPENAI_API_KEY (or OPENROUTER_API_KEY) is not configured")
+    base_url = settings.llm_base_url or (
+        OPENROUTER_URL if not settings.openai_api_key and settings.openrouter_api_key else None
+    )
+    return OpenAI(api_key=api_key, base_url=base_url, max_retries=2, timeout=120)
+
+
+def _is_openrouter() -> bool:
+    return "openrouter.ai" in str(get_client().base_url)
+
+
+def _gateway_extra_embed() -> dict:
+    return {"extra_body": {"usage": {"include": True}}} if _is_openrouter() else {}
+
+
+def _gateway_extra() -> dict:
+    """OpenRouter: only route to providers that honour json_schema, and return the real cost."""
+    if not _is_openrouter():
+        return {}
+    return {"extra_body": {"provider": {"require_parameters": True}, "usage": {"include": True}}}
 
 
 def compute_cost(model: str, input_tokens: int, output_tokens: int) -> Decimal:
@@ -67,6 +87,14 @@ def compute_cost(model: str, input_tokens: int, output_tokens: int) -> Decimal:
     return (
         Decimal(input_tokens) * price[0] + Decimal(output_tokens) * price[1]
     ) / Decimal(1_000_000)
+
+
+def _cost(model: str, usage, in_t: int, out_t: int) -> Decimal:
+    """Prefer the gateway-reported cost (OpenRouter `usage.cost`) over our static price table."""
+    reported = getattr(usage, "cost", None) if usage is not None else None
+    if isinstance(reported, (int, float)):
+        return Decimal(str(reported))
+    return compute_cost(model, in_t, out_t)
 
 
 def cache_key(org_id: int, purpose: str, prompt_version: str, model: str, payload) -> str:
@@ -135,7 +163,8 @@ def complete_json(
     started = time.perf_counter()
     try:
         resp = get_client().chat.completions.parse(
-            model=model, messages=messages, response_format=schema, temperature=temperature
+            model=model, messages=messages, response_format=schema, temperature=temperature,
+            **_gateway_extra(),
         )
         msg = resp.choices[0].message
         if msg.refusal:
@@ -156,7 +185,7 @@ def complete_json(
     _record(
         org_id=org_id, purpose=purpose, model=model, prompt_version=prompt_version,
         status="ok", cache_key=key, job_id=job_id, candidate_id=candidate_id, input_tokens=in_t, output_tokens=out_t,
-        cost_usd=compute_cost(model, in_t, out_t),
+        cost_usd=_cost(model, usage, in_t, out_t),
         latency_ms=int((time.perf_counter() - started) * 1000),
         result=parsed.model_dump(mode="json"),
     )
@@ -170,7 +199,7 @@ def embed(
     model = settings.embedding_model
     started = time.perf_counter()
     try:
-        resp = get_client().embeddings.create(model=model, input=texts)
+        resp = get_client().embeddings.create(model=model, input=texts, **_gateway_extra_embed())
     except Exception as e:
         _record(
             org_id=org_id, purpose=purpose, model=model, prompt_version="-", status="error", job_id=job_id,
