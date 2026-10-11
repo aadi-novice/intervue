@@ -1,4 +1,4 @@
-# Intervue Integrations: Webhooks, Public API and Slack
+# Intervue Integrations: Webhooks, Public API, Slack and Greenhouse
 
 Admins manage everything below in **Settings → Integrations** (or through the admin endpoints under
 `/orgs/{org_id}/...`). All of it is scoped to one organization.
@@ -155,7 +155,67 @@ Admin endpoints: `GET/PUT/DELETE /orgs/{org}/slack`, `POST /orgs/{org}/slack/tes
 
 ---
 
-## 4. Related compliance features
+## 4. Greenhouse (ATS import)
+
+> **Status: untested against a real Greenhouse account.** It was written from the public Harvest v3 documentation and
+> verified only against a mocked Greenhouse. Field names, scopes and the stage/attachment shapes may need adjusting on
+> first contact with a real tenant. Expect to look at the sync status and last error after connecting.
+
+One-way import of candidates and resumes from Greenhouse, plus an optional note back. Admin only
+(**Settings → Integrations → Greenhouse**).
+
+**Auth.** Harvest v1/v2 (and their API keys) were retired on 2026-08-31, so this uses **Harvest v3 with OAuth client
+credentials**: create "Harvest V3 (OAuth)" credentials in Greenhouse (Configure, Dev Center, API credential
+management) and give them read scopes for jobs, job posts, job interview stages, applications, candidates and
+attachments (and `harvest:notes:create` only if you want push-back). Intervue exchanges the client id/secret at
+`https://auth.greenhouse.io/token` for a short-lived bearer token and calls `https://harvest.greenhouse.io/v3`. Both
+hosts are fixed (nothing user-supplied is ever called with the token). An optional numeric "acting user id" is sent as
+the token `sub`; list endpoints may need a Site Admin as that user.
+
+**Credential handling.** The client id/secret are stored Fernet-encrypted, validated with a cheap call (token +
+one job) when you connect, never returned by any API (only "connected" and the last 4 characters of the secret), and
+not part of data exports. Errors are scrubbed before they are stored or shown.
+
+**Import.**
+1. List your open Greenhouse jobs and map each to an Intervue role, or create the role from the job (name and
+   description come from the job and its job post; you give the level and years).
+2. Every 30 minutes (`GREENHOUSE_SYNC_MINUTES`) and on **Sync now**, each mapped job's applications are imported:
+   a candidate (`source = greenhouse`) per application, plus the latest `resume` attachment, which goes through the same
+   storage and parse/rank path as an upload (PDF/DOCX by content, 10 MB max; anything else is skipped and not retried).
+   Rejected applications are not imported. A candidate whose email already exists in the org is linked, not duplicated
+   or overwritten. Applications without an email get a `greenhouse-<id>@greenhouse.invalid` placeholder.
+3. Re-sync is idempotent (keyed on the Greenhouse application id). When an application moves to another Greenhouse
+   stage, the candidate's pipeline stage follows (manual moves are kept until Greenhouse moves again).
+   Default stage mapping, by application status then stage name: hired -> `hired`; name contains "offer" -> `offer`;
+   "screen" -> `screening`; interview/onsite/panel/assessment/take-home/technical/reference/background -> `interview`;
+   everything else -> `applied`.
+4. Pagination follows the `Link: rel="next"` cursor; `429` responses wait for `Retry-After` (capped at 60 s, 5 retries).
+   Sync status, last sync time, counts and the last error are shown on the card.
+
+**Privacy.** No candidate data is logged; only counts. Attachment downloads never carry the Greenhouse token and every
+hop is checked by the SSRF guard (https, public addresses). Webhook, Slack and public API payloads are unchanged.
+**Erasing a candidate** also removes their Greenhouse mapping and leaves an **id-only tombstone** (the Greenhouse
+application id, status `erased`, no other column), so a later sync never re-imports them. Disconnecting removes the
+credentials and job mappings but keeps imported candidates and the mapping rows (so reconnecting does not duplicate).
+
+**Push-back (off by default, per-org toggle).** After an interview analysis completes for a Greenhouse-imported
+candidate, Intervue posts an `admin_only` note on the application (`POST /v3/notes`) with the AI suggestion, the three
+scores and the summary; no name or email. The note author is the credential's service user unless you set a numeric
+"note author user id". Each analysis is pushed once; failures are shown on the card. Requires the
+`harvest:notes:create` scope.
+
+**Known limits.** No incremental sync (every run lists all applications of mapped jobs); a newer resume in Greenhouse
+does not replace one already imported; stage names are matched heuristically (no per-org override yet); the
+application `stage_id` / `job_interview_stage_id` field and the exact `Link` header behaviour are taken from the docs,
+not from a live account.
+
+Admin endpoints (all under `/orgs/{org}/greenhouse`): `GET` status, `PUT` connect, `DELETE` disconnect,
+`PATCH /settings` (push-back), `GET /jobs`, `GET /mappings`, `PUT|DELETE /jobs/{gh_job_id}/mapping`,
+`POST /sync` (202, returns a job), `GET /sync` (latest sync job).
+
+---
+
+## 5. Related compliance features
 
 - **Retention:** recordings, transcripts and speaker data are deleted `data_retention_days` (default 365) after the
   interview, nightly at 03:00 UTC. Notes and analyses are kept; the interview is flagged `transcript_purged`. Cached AI

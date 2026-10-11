@@ -669,9 +669,9 @@ Errors use `{ "detail": str, "code": str }`.
 
 ## 12. Implementation status & deviations (branch `build/spec-m0-m5`)
 
-**Built:** M0 (all), M1 (all), M2, M3, M4 (backend + bot + transcriber + UI), M5 (all), M6 (calendar auto-join), M7 (Teams adapter), M10 except billing and ATS sync (retention, erasure, export, consent notice, in-app notifications, webhooks, API keys, Slack).
-**Not built:** M8 Zoom, M9 Jitsi, Stripe billing, ATS sync (Merge.dev).
-Backend: 485 unit/API tests + 7 PostgreSQL/pgvector integration tests
+**Built:** M0 (all), M1 (all), M2, M3, M4 (backend + bot + transcriber + UI), M5 (all), M6 (calendar auto-join), M7 (Teams adapter), M10 except billing and Merge.dev ATS sync (retention, erasure, export, consent notice, in-app notifications, webhooks, API keys, Slack, Greenhouse import).
+**Not built:** M8 Zoom, M9 Jitsi, Stripe billing, Merge.dev ATS sync (replaced by a direct Greenhouse integration; no other ATS).
+Backend: 863 unit/API tests + 7 PostgreSQL/pgvector integration tests
 (`PG_TEST_ADMIN_URL=... uv run pytest -m integration`), all migrations reversible and verified on
 real Postgres (`alembic check` clean).
 
@@ -710,10 +710,11 @@ real Postgres (`alembic check` clean).
 | Calendar scopes | read events | Google `calendar.events.readonly`, Microsoft `Calendars.Read` (read-only, never write). Google classes the Google scope as *sensitive*: production needs Google's OAuth app verification, and until then unverified apps show a warning and are capped at 100 users. |
 | Calendar sync | sync every 5 min + push | polling window is the next 14 days (no incremental sync tokens); push (Google channels, Graph subscriptions) only activates when `PUBLIC_API_URL` is a public https URL, and is renewed hourly; webhooks are authenticated with a per-connection secret |
 | Calendar auto-join | all / tagged / never | connections are strictly personal (even admins cannot see another user's); `never` still creates interviews; the bot is scheduled 1 min before start, launched immediately if the meeting is already in progress, never auto-retried after a failure, and skipped for Teams/Zoom links and for `interviewer`-role owners |
+| Greenhouse | ATS sync via Merge.dev | direct Greenhouse **Harvest v3** (OAuth client credentials; v1/v2 were retired 2026-08-31) over httpx: admin connects, maps jobs to roles (or creates roles from jobs), 30-min beat + manual sync imports candidates (`source=greenhouse`) with their latest resume through the normal parse/rank path; idempotent via `greenhouse_applications`; erasure leaves an id-only tombstone so erased people are never re-imported; optional per-org push-back of an admin-only note (default off). Tables `greenhouse_connections|job_maps|applications` (migration `a10009000009`). **Untested against a real Greenhouse account**: only exercised against a mocked Greenhouse (see docs/INTEGRATIONS.md section 4). |
 | Calendar tags | tag an event | tagging an event with no matched candidate requires choosing one; deleting a connection cancels not-yet-launched bots it scheduled but keeps the interviews |
 
 ### Not verified end-to-end (needs real accounts / hardware)
-Real Google/Microsoft calendar OAuth and push delivery (the calendar adapters are tested against a fake provider only; also needs OAuth clients with the callback URIs registered). A real Teams join (the adapter exists but nothing has run against real Teams). A real Google Meet join (selectors and the active-speaker heuristic were only tested against HTML
+A real Greenhouse account (credentials, scopes, stage and attachment payloads, rate-limit headers and the push-back note were never exercised; only a mocked Greenhouse). Real Google/Microsoft calendar OAuth and push delivery (the calendar adapters are tested against a fake provider only; also needs OAuth clients with the callback URIs registered). A real Teams join (the adapter exists but nothing has run against real Teams). A real Google Meet join (selectors and the active-speaker heuristic were only tested against HTML
 fixtures); real OpenAI calls (all LLM paths are tested with mocks; prompts are untuned — run the
 eval set before relying on scores); Docker image builds for the bot and transcriber on GPU; Render
 blueprint and Terraform skeleton were not deployed/applied.
