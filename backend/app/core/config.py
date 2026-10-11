@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -38,7 +38,8 @@ class Settings(BaseSettings):
     # LLM
     openai_api_key: str = ""
     # OpenRouter (or any OpenAI-compatible gateway). If only OPENROUTER_API_KEY is set the base URL defaults to OpenRouter.
-    openrouter_api_key: str = ""
+    openrouter_api_key: str = Field("", validation_alias=AliasChoices("OPENROUTER_API_KEY", "OPENROUTER_APIKEY"))
+    openrouter_model: str = ""  # when the gateway is OpenRouter, used for every chat purpose
     llm_base_url: str = ""
     model_resume_parse: str = "gpt-4.1-mini"
     model_analysis: str = "gpt-4.1-mini"

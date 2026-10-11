@@ -160,3 +160,26 @@ def test_gateway_reported_cost_beats_price_table():
 
     assert llm._cost("z-ai/glm-whatever", U(), 10, 10) == Decimal("0.0042")
     assert llm._cost("gpt-4.1-mini", object(), 1000, 500) == Decimal("0.00120")
+
+
+def test_openrouter_model_and_embedding_prefix(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "openrouter_api_key", "k")
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    monkeypatch.setattr(settings, "openrouter_model", "z-ai/glm-5.3-flash")
+    assert llm.model_for("rank") == "z-ai/glm-5.3-flash"
+    assert llm.model_for("anything") == "z-ai/glm-5.3-flash"
+    assert llm.embedding_model() == "openai/text-embedding-3-small"
+    monkeypatch.setattr(settings, "openai_api_key", "sk-x")
+    assert llm.model_for("rank") == settings.model_rank
+    assert llm.embedding_model() == "text-embedding-3-small"
+
+
+def test_openrouter_apikey_alias(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_APIKEY", "abc")
+    assert Settings(_env_file=None).openrouter_api_key == "abc"

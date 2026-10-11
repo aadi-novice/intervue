@@ -21,6 +21,9 @@ os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["CELERY_TASK_ALWAYS_EAGER"] = "true"
 os.environ["EMAIL_BACKEND"] = "console"
 os.environ["OPENAI_API_KEY"] = ""  # any un-mocked LLM call fails fast instead of hitting the network
+os.environ["SENTRY_DSN"] = ""  # never report test errors to a real Sentry project
+os.environ["OPENROUTER_API_KEY"] = ""
+os.environ["OPENROUTER_APIKEY"] = ""
 os.environ.setdefault("S3_BUCKET", "intervue-test")
 os.environ.setdefault("S3_ACCESS_KEY_ID", "testing")
 os.environ.setdefault("S3_SECRET_ACCESS_KEY", "testing")
@@ -51,6 +54,17 @@ from app.db.base import Base  # noqa: E402
 from app.db.dependencies import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.tenancy import Membership, Organization, User  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolate_llm_settings(monkeypatch) -> None:
+    """A developer's local .env must not change which gateway/model the tests see."""
+    from app.core.config import settings
+
+    for name, value in (
+        ("openai_api_key", ""), ("openrouter_api_key", ""), ("openrouter_model", ""), ("llm_base_url", "")
+    ):
+        monkeypatch.setattr(settings, name, value)
 
 
 @pytest.fixture(autouse=True)

@@ -44,7 +44,21 @@ PURPOSE_MODEL = {
 
 
 def model_for(purpose: str) -> str:
+    if settings.openrouter_model and _using_openrouter():
+        return settings.openrouter_model
     return PURPOSE_MODEL.get(purpose, lambda: settings.model_analysis)()
+
+
+def _using_openrouter() -> bool:
+    base = settings.llm_base_url or (
+        OPENROUTER_URL if not settings.openai_api_key and settings.openrouter_api_key else ""
+    )
+    return "openrouter.ai" in base
+
+
+def embedding_model() -> str:
+    m = settings.embedding_model
+    return f"openai/{m}" if _using_openrouter() and "/" not in m else m
 
 
 class LLMError(Exception):
@@ -196,7 +210,7 @@ def embed(
     *, purpose: str, texts: list[str], org_id: int, job_id: int | None = None
 ) -> list[list[float]]:
     """Embed texts (batched). Records one ai_run for the batch."""
-    model = settings.embedding_model
+    model = embedding_model()
     started = time.perf_counter()
     try:
         resp = get_client().embeddings.create(model=model, input=texts, **_gateway_extra_embed())
