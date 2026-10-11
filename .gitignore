@@ -24,6 +24,7 @@ storage/
 .ruff_cache
 
 .env.prod
+.env.oracle
 
 # Celery beat runtime state
 celerybeat-schedule*

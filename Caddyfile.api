@@ -1,0 +1,15 @@
+# API-only edge for the "Vercel frontend + Neon DB" layout. Caddy gets a TLS cert for {$API_DOMAIN} automatically
+# (the DNS A record must point at this VM and ports 80/443 must be open).
+# Only the Vercel server (the Next.js /api proxy) should call this; the browser never talks to it directly.
+{$API_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy backend:8000
+}
