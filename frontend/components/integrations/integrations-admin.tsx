@@ -4,10 +4,11 @@ import { Divider } from "@/components/m3";
 import { currentOrg, useAuthStore } from "@/lib/auth-store";
 import { CAN, roleAllowed } from "@/lib/roles";
 import { ApiKeysSection } from "./api-keys-section";
+import { GreenhouseSection } from "./greenhouse-section";
 import { SlackSection } from "./slack-section";
 import { WebhooksSection } from "./webhooks-section";
 
-/** Webhooks, API keys and Slack. Admin-only: renders nothing for other roles (the backend enforces it too). */
+/** Webhooks, API keys, Slack and Greenhouse. Admin-only: renders nothing for other roles (the backend enforces it too). */
 export function IntegrationsAdmin() {
   const isAdmin = useAuthStore((s) => roleAllowed(currentOrg(s)?.role ?? null, CAN.admin));
   if (!isAdmin) return null;
@@ -19,6 +20,8 @@ export function IntegrationsAdmin() {
       <ApiKeysSection />
       <Divider />
       <SlackSection />
+      <Divider />
+      <GreenhouseSection />
     </div>
   );
 }
