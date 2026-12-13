@@ -16,6 +16,7 @@ celery_app = Celery(
         "app.worker.tasks.compliance",
         "app.worker.tasks.integrations",
         "app.worker.tasks.greenhouse",
+        "app.worker.tasks.jobs",
     ],
 )
 
@@ -35,6 +36,7 @@ celery_app.conf.update(
     beat_schedule={
         "bots-launch-due": {"task": "bots.launch_due", "schedule": 30.0},
         "bots-reap-stuck": {"task": "bots.reap_stuck", "schedule": 600.0},
+        "jobs-reap-stale": {"task": "jobs.reap_stale", "schedule": 300.0},
         "calendar-sync": {
             "task": "calendar.sync_all",
             "schedule": float(settings.calendar_sync_minutes * 60),

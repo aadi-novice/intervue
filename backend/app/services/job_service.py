@@ -1,15 +1,39 @@
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict
 from app.core.redact import scrub
 from app.models.job import Job
 
+ACTIVE = ("queued", "running")
+INTERRUPTED = "Interrupted: the background worker stopped before finishing. Please try again."
+
+# How long a job may sit queued/running without an update before we assume its worker died
+# (restart, deploy, OOM). Redis only re-delivers a lost task after its visibility timeout (1 h by
+# default), so without this a dead job keeps its feature locked behind a 409 for that long.
+_STALE_AFTER = {"rank": timedelta(minutes=45), "intake": timedelta(minutes=45), "export": timedelta(minutes=60)}
+_STALE_DEFAULT = timedelta(minutes=15)
+
+
+def stale_after(kind: str) -> timedelta:
+    return _STALE_AFTER.get(kind, _STALE_DEFAULT)
+
+
+def _is_stale(job: Job, now: datetime) -> bool:
+    updated = job.updated_at if job.updated_at.tzinfo else job.updated_at.replace(tzinfo=UTC)
+    return now - updated > stale_after(job.kind)
+
+
+def _interrupt(db: Session, job: Job) -> None:
+    set_status(db, job.id, "failed", error=INTERRUPTED)
+
 
 def create(
     db: Session, org_id: int, kind: str, entity_type: str, entity_id: int,
     requested_by: int | None = None,
 ) -> Job:
-    """Create a queued job; 409 if an identical job is already queued/running."""
+    """Create a queued job; 409 if an identical job is already queued/running (and not stale)."""
     active = (
         db.query(Job)
         .filter(
@@ -17,10 +41,13 @@ def create(
             Job.kind == kind,
             Job.entity_type == entity_type,
             Job.entity_id == entity_id,
-            Job.status.in_(("queued", "running")),
+            Job.status.in_(ACTIVE),
         )
         .first()
     )
+    if active and _is_stale(active, datetime.now(UTC)):
+        _interrupt(db, active)
+        active = None
     if active:
         raise Conflict(f"{kind} is already {active.status}", "job_in_progress")
     job = Job(
@@ -104,3 +131,12 @@ def set_status(
     db.commit()
     if status in ("completed", "failed") and previous != status:
         _announce(db, job)
+
+
+def reap_stale(db: Session) -> int:
+    """Fail every queued/running job whose worker has evidently died. Returns how many."""
+    now = datetime.now(UTC)
+    stale = [j for j in db.query(Job).filter(Job.status.in_(ACTIVE)).all() if _is_stale(j, now)]
+    for job in stale:
+        _interrupt(db, job)
+    return len(stale)
