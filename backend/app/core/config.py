@@ -53,6 +53,14 @@ class Settings(BaseSettings):
 
     # Who may create an account: open | invite (needs a pending invitation for that email) | closed
     public_signup: str = "open"
+    # Sign-up throttles (sliding window, 1 hour). Per client IP, plus a global ceiling that still holds if the
+    # client-IP header is forged by someone calling the API host directly. 0 = no limit.
+    register_rate_limit_per_hour: int = 5
+    register_global_rate_limit_per_hour: int = 60
+    # Request header carrying the real visitor IP, set by the edge in front of the API. Behind Vercel's /api
+    # rewrite + Caddy, the TCP peer (and X-Forwarded-For, which Caddy rewrites) is Vercel's egress IP; Vercel
+    # forwards the visitor's address in X-Real-IP, which Caddy passes through untouched. Empty = use the peer.
+    client_ip_header: str = "x-real-ip"
 
     # Redis / Celery
     redis_url: str = "redis://localhost:6379/0"

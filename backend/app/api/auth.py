@@ -53,6 +53,21 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+def _visitor_ip(request: Request) -> str | None:
+    """Best-effort real visitor IP for abuse throttles (see settings.client_ip_header).
+
+    Behind Vercel + Caddy, ``request.client.host`` is Vercel's egress IP, so per-IP limits keyed on it would be
+    site-wide. The header is forgeable by anyone calling the API host directly, which is why sign-up also has a
+    global ceiling.
+    """
+    name = settings.client_ip_header.strip()
+    if name:
+        value = (request.headers.get(name) or "").split(",")[0].strip()
+        if value:
+            return value[:64]
+    return _client_ip(request)
+
+
 def _me(db: Session, user: User) -> MeResponse:
     orgs = [
         OrgSummary(id=o.id, name=o.name, slug=o.slug, role=role, settings=org_service.public_settings(o.settings))
@@ -66,7 +81,7 @@ def register(
     body: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)
 ):
     try:
-        user = auth_service.register(db, body.email, body.password, body.full_name)
+        user = auth_service.register(db, body.email, body.password, body.full_name, ip=_visitor_ip(request))
     except AuthError as e:
         _raise(e)
     access, refresh = auth_service.issue_session(
@@ -79,7 +94,7 @@ def register(
 @router.post("/login", response_model=MeResponse)
 def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     try:
-        user = auth_service.authenticate(db, body.email, body.password, _client_ip(request))
+        user = auth_service.authenticate(db, body.email, body.password, _visitor_ip(request))
     except AuthError as e:
         _raise(e)
     access, refresh = auth_service.issue_session(

@@ -65,6 +65,58 @@ class TestRegisterLogin:
         ok = anon_client.post("/auth/login", json={"email": user.email, "password": PW})
         assert ok.status_code == 429
 
+    def test_login_ip_throttle_is_per_visitor_not_per_proxy(self, anon_client, user):
+        def login(email, pw, ip):
+            return anon_client.post("/auth/login", json={"email": email, "password": pw}, headers={"X-Real-IP": ip})
+
+        for i in range(11):
+            login(f"ghost{i}@example.com", "bad-pass-1", "203.0.113.9")
+        assert login(user.email, PW, "203.0.113.9").status_code == 429
+        # another visitor arriving through the same proxy is not locked out
+        assert login(user.email, PW, "198.51.100.4").status_code == 200
+
+
+class TestRegisterRateLimit:
+    def _from(self, c, i, ip):
+        return c.post(
+            "/auth/register",
+            json={"email": f"u{i}@example.com", "password": PW, "full_name": "U"},
+            headers={"X-Real-IP": ip},
+        )
+
+    def test_limited_per_visitor_ip(self, anon_client, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "register_rate_limit_per_hour", 3)
+        codes = [self._from(anon_client, i, "203.0.113.7").status_code for i in range(4)]
+        assert codes == [201, 201, 201, 429]
+        r = self._from(anon_client, 9, "203.0.113.7")
+        assert r.status_code == 429 and r.json()["code"] == "rate_limited"
+        # a different visitor behind the same proxy is unaffected
+        assert self._from(anon_client, 10, "198.51.100.2").status_code == 201
+
+    def test_global_ceiling_holds_when_ip_header_rotates(self, anon_client, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "register_rate_limit_per_hour", 100)
+        monkeypatch.setattr(settings, "register_global_rate_limit_per_hour", 2)
+        codes = [self._from(anon_client, i, f"203.0.113.{i}").status_code for i in range(3)]
+        assert codes == [201, 201, 429]
+
+    def test_falls_back_to_peer_address_without_header(self, anon_client, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "register_rate_limit_per_hour", 1)
+        assert _register(anon_client, email="a@example.com").status_code == 201
+        assert _register(anon_client, email="b@example.com").status_code == 429
+
+    def test_zero_disables_the_limit(self, anon_client, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "register_rate_limit_per_hour", 0)
+        monkeypatch.setattr(settings, "register_global_rate_limit_per_hour", 0)
+        assert all(_register(anon_client, email=f"z{i}@example.com").status_code == 201 for i in range(7))
+
 
 class TestTokens:
     def test_requests_without_token_are_401(self, anon_client):

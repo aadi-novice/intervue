@@ -62,8 +62,17 @@ def _signup_allowed(db: Session, email: str) -> None:
     raise AuthError(403, "Sign-up is closed on this deployment.", "signup_closed")
 
 
-def register(db: Session, email: str, password: str, full_name: str) -> User:
+def _check_register_rate(ip: str | None) -> None:
+    per_ip, overall = settings.register_rate_limit_per_hour, settings.register_global_rate_limit_per_hour
+    ok_ip = per_ip <= 0 or rate_limit.hit(f"register:ip:{ip}", per_ip, 3600)
+    ok_all = overall <= 0 or rate_limit.hit("register:global", overall, 3600)
+    if not (ok_ip and ok_all):
+        raise AuthError(429, "Too many sign-ups from this network. Please try again in an hour.", "rate_limited")
+
+
+def register(db: Session, email: str, password: str, full_name: str, ip: str | None = None) -> User:
     email = _norm(email)
+    _check_register_rate(ip)
     _signup_allowed(db, email)
     validate_password(password)
     if db.query(User).filter(User.email == email).first():

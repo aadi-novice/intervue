@@ -147,6 +147,14 @@ export function useUpdateOrgSettings(orgId: number) {
 }
 
 /** Human-readable message for any thrown error. */
+/** Sign-up refusals whose server text says what to do next (invite only, closed, throttled for an hour). */
+const REGISTER_SERVER_MESSAGES = new Set(["rate_limited", "signup_invite_only", "signup_closed"]);
+
+export function registerErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && REGISTER_SERVER_MESSAGES.has(err.code) && err.detail) return err.detail;
+  return errorMessage(err);
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "rate_limited") return "Too many attempts. Please wait a moment and try again.";
