@@ -1,0 +1,7 @@
+# Never line-ending-convert binary fixtures (a PDF without NUL bytes is otherwise detected as text).
+*.pdf binary
+*.docx binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.opus binary
