@@ -153,6 +153,7 @@ def get_resume_text(
     candidate_id: int, ctx: OrgContext = Depends(get_org_context), db: Session = Depends(get_db)
 ):
     c = candidate_service.get_candidate(db, ctx, candidate_id)
+    candidate_service.require_identity(db, ctx, c)
     if not c.resume_path:
         raise Invalid("Resume not uploaded", "no_resume")
     return {"resume_text": extract_text_from_pdf(c.resume_path)}

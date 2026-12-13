@@ -9,7 +9,7 @@ from sqlalchemy.orm import Query, Session, selectinload
 
 from app.api.deps import OrgContext
 from app.core import storage
-from app.core.errors import Conflict, Invalid, NotFound
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.models.analysis import Analysis
 from app.models.candidate import Candidate
 from app.models.interview import Interview, InterviewParticipant
@@ -20,6 +20,7 @@ from app.schemas.candidate import (
     AnalysisSummary,
     CandidateCreate,
     CandidateDetailResponse,
+    CandidateResponse,
     PipelineCandidateResponse,
     ResumeProfileSummary,
 )
@@ -95,6 +96,46 @@ def _url(key: str | None) -> str | None:
     return storage.presigned_get(key) if key else None
 
 
+# ── blind review (SPEC M5.8, F22) ─────────────────────────────────────────────
+HIDDEN = "(hidden)"
+
+
+def hidden_ids(db: Session, ctx: OrgContext, ids: list[int]) -> set[int]:
+    """Candidates whose identity this user must not see: blind review on and not revealed by them."""
+    from app.services import card_service  # card_service imports this module
+
+    if not card_service.blind_enabled(ctx):
+        return set()
+    return set(ids) - card_service.revealed_ids(db, ctx)
+
+
+def require_identity(db: Session, ctx: OrgContext, c: Candidate) -> None:
+    if hidden_ids(db, ctx, [c.id]):
+        raise Forbidden("Identity is hidden by blind review. Reveal the candidate first.", "identity_hidden")
+
+
+def _mask_identity(c: Candidate, fields: dict) -> dict:
+    """Blank everything that names the person; keep the work evidence reviewable."""
+    fields.update(
+        name=f"Candidate #{c.id}", email="", phone=None, avatar="?", avatar_url=None, avatar_path=None,
+        # storage keys carry the uploaded filename, which is usually the person's name
+        resume_path=HIDDEN if fields.get("resume_path") else None,
+        transcript_path=HIDDEN if fields.get("transcript_path") else None,
+        blind=True,
+    )
+    if "resume_url" in fields:
+        fields["resume_url"] = None
+    return fields
+
+
+def _mask_profile(p: ResumeProfileSummary) -> ResumeProfileSummary:
+    return p.model_copy(update={
+        "basics": {**p.basics, "full_name": "", "email": "", "phone": ""},
+        "education": [{**e, "institution": HIDDEN} if isinstance(e, dict) else e for e in p.education],
+        "projects": [{**x, "github": "", "live_link": ""} if isinstance(x, dict) else x for x in p.projects],
+    })
+
+
 def list_pipeline(db: Session, ctx: OrgContext) -> list[PipelineCandidateResponse]:
     cands = (
         _query(db, ctx)
@@ -107,34 +148,42 @@ def list_pipeline(db: Session, ctx: OrgContext) -> list[PipelineCandidateRespons
     ids = [c.id for c in cands]
     best = dashboard_service.best_matches(db, ctx.org_id, ids)
     interviewed = dashboard_service.interviewed_ids(db, ctx.org_id, ids)
+    hidden = hidden_ids(db, ctx, ids)
     out = []
     for c in cands:
         latest = _latest(c.analyses)
-        out.append(
-            PipelineCandidateResponse(
-                id=str(c.id),
-                name=c.name,
-                email=c.email,
-                phone=c.phone,
-                role=c.role.name if c.role else "Unknown Role",
-                role_id=c.role_id,
-                score=_score(latest),
-                ai=latest is not None,
-                resume_path=c.resume_path,
-                transcript_path=c.transcript_path,
-                avatar_path=c.avatar_path,
-                avatar_url=_url(c.avatar_path),
-                source=c.source,
-                interviewed=c.id in interviewed,
-                best_match=best.get(c.id),
-                **_identity(c),
-            )
+        fields = dict(
+            id=str(c.id),
+            name=c.name,
+            email=c.email,
+            phone=c.phone,
+            role=c.role.name if c.role else "Unknown Role",
+            role_id=c.role_id,
+            score=_score(latest),
+            ai=latest is not None,
+            resume_path=c.resume_path,
+            transcript_path=c.transcript_path,
+            avatar_path=c.avatar_path,
+            avatar_url=_url(c.avatar_path),
+            source=c.source,
+            interviewed=c.id in interviewed,
+            best_match=best.get(c.id),
+            **_identity(c),
         )
+        out.append(PipelineCandidateResponse(**(_mask_identity(c, fields) if c.id in hidden else fields)))
     return out
 
 
-def list_by_role(db: Session, ctx: OrgContext, role_id: int) -> list[Candidate]:
-    return _query(db, ctx).filter(Candidate.role_id == role_id).all()
+def list_by_role(db: Session, ctx: OrgContext, role_id: int) -> list[CandidateResponse]:
+    cands = _query(db, ctx).filter(Candidate.role_id == role_id).all()
+    hidden = hidden_ids(db, ctx, [c.id for c in cands])
+    out = []
+    for c in cands:
+        fields = CandidateResponse.model_validate(c).model_dump()
+        if c.id in hidden:
+            fields = {k: v for k, v in _mask_identity(c, fields).items() if k in CandidateResponse.model_fields}
+        out.append(CandidateResponse(**fields))
+    return out
 
 
 def update_status(db: Session, ctx: OrgContext, candidate_id: int, status: str) -> Candidate:
@@ -256,7 +305,10 @@ def detail(db: Session, ctx: OrgContext, candidate_id: int) -> CandidateDetailRe
             metadata=p.metadata_,
         )
     parse_status, parse_error = _parse_status(db, ctx.org_id, c, p)
-    return CandidateDetailResponse(
+    hidden = bool(hidden_ids(db, ctx, [c.id]))
+    if hidden and profile is not None:
+        profile = _mask_profile(profile)
+    fields = dict(
         id=str(c.id),
         name=c.name,
         email=c.email,
@@ -275,6 +327,7 @@ def detail(db: Session, ctx: OrgContext, candidate_id: int) -> CandidateDetailRe
         analysis=analysis_out,
         **_identity(c),
     )
+    return CandidateDetailResponse(**(_mask_identity(c, fields) if hidden else fields))
 
 
 def upload(db: Session, ctx: OrgContext, candidate_id: int, file: UploadFile, kind: str) -> str:

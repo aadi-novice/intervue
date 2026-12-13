@@ -67,6 +67,7 @@ class PipelineCandidateResponse(BaseModel):
     source: Optional[str] = None
     interviewed: bool = False
     best_match: Optional[dict[str, Any]] = None  # {role_id, role_name, score, similarity}
+    blind: bool = False  # identity masked by blind review until this user reveals it
 
     model_config = {"from_attributes": True}
 
@@ -108,10 +109,11 @@ class CandidateDetailResponse(BaseModel):
     Full payload for GET /candidates/{id}.
     Mirrors every section rendered on the frontend detail page.
     """
-    # Core identity
+    # Core identity (masked when blind is true)
     id: str
     name: str
     email: str
+    blind: bool = False
     phone: Optional[str] = None
     stage: str
     avatar: str

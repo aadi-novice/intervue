@@ -19,7 +19,7 @@ export function IdentityHiddenChip() {
   );
 }
 
-export function RevealButton({ candidateId, name }: { candidateId: number; name: string }) {
+export function RevealButton({ candidateId, name, onRevealed }: { candidateId: number; name: string; onRevealed?: () => void }) {
   const [open, setOpen] = React.useState(false);
   const reveal = useReveal();
   const snackbar = useSnackbar();
@@ -45,6 +45,7 @@ export function RevealButton({ candidateId, name }: { candidateId: number; name:
                     onSuccess: () => {
                       setOpen(false);
                       snackbar.show("Identity revealed (logged)");
+                      onRevealed?.();
                     },
                     onError: (e) => snackbar.show(apiMessage(e)),
                   })
