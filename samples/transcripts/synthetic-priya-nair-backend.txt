@@ -1,0 +1,16 @@
+[00:00:05] Meera (Interviewer): Hi Priya, thanks for joining. Could you walk me through your current role at Fintrail?
+[00:00:14] Priya Nair: Sure. I'm a senior backend engineer on the payments team. I own the settlement API, which is a FastAPI service on Postgres, and the Celery pipeline that runs settlements at night.
+[00:00:41] Meera (Interviewer): What kind of traffic does the payments API handle?
+[00:00:47] Priya Nair: At peak it's around 400 requests per second. Most of the day it's much lower, maybe 50 to 100.
+[00:01:02] Meera (Interviewer): How did you approach the Celery pipeline design?
+[00:01:09] Priya Nair: Each settlement batch is a chord of small idempotent tasks keyed by merchant and date, so a retry never double-pays. We use Redis as the broker, and acks-late so a worker crash re-runs the task instead of losing it.
+[00:01:44] Meera (Interviewer): Tell me about a hard Postgres problem you solved.
+[00:01:50] Priya Nair: A reconciliation query went from about 40 seconds to under a second. The plan showed a sequential scan on a 200 million row ledger table; I added a partial index on unsettled rows and rewrote a correlated subquery as a lateral join.
+[00:02:30] Meera (Interviewer): How do you test this kind of code?
+[00:02:35] Priya Nair: Unit tests with pytest for the pure logic, and integration tests against a real Postgres in Docker for anything with SQL. Honestly our suite is closer to three hundred tests, not huge, but they run on every pull request in GitHub Actions.
+[00:03:05] Meera (Interviewer): Have you mentored anyone?
+[00:03:09] Priya Nair: At Kart.io I onboarded three junior engineers and ran a weekly code review session for about a year.
+[00:03:25] Meera (Interviewer): Any experience with AI or vector search?
+[00:03:30] Priya Nair: Not in production. I've played with pgvector on a side project, but I wouldn't call it real experience yet.
+[00:03:45] Meera (Interviewer): Great, that's all from my side. Thanks Priya.
+[00:03:49] Priya Nair: Thank you!
