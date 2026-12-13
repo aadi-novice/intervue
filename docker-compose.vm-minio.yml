@@ -1,5 +1,5 @@
-# Interim object storage on the VM until Cloudflare R2 keys exist. Drop this file from the command to switch to R2.
-#   docker compose -f docker-compose.vm.yml -f docker-compose.vm-minio.yml --env-file .env.vm up -d
+# Interim object storage on the VM until Cloudflare R2 keys exist. deploy/vm-up.sh adds this overlay automatically
+# when .env.vm sets FILES_DOMAIN; clear FILES_DOMAIN (and point S3_* at R2) to switch.
 # Browsers download resumes through presigned URLs, so MinIO is published by Caddy on FILES_DOMAIN.
 services:
   caddy:
