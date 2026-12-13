@@ -200,3 +200,53 @@ def test_embed_prefers_gateway_reported_cost(db_session, org):
     with patch("app.ai.llm.get_client", return_value=client):
         llm.embed(purpose="embedding", texts=["a"], org_id=org.id)
     assert db_session.query(AIRun).one().cost_usd == Decimal("0.00042")
+
+
+def _api_error(cls, status):
+    import httpx
+
+    req = httpx.Request("POST", "https://api.example/v1/chat/completions")
+    return cls("Error code: %d - sk-proj-secretvalue" % status, response=httpx.Response(status, request=req), body=None)
+
+
+@pytest.mark.parametrize("cls,status,hint", [
+    ("AuthenticationError", 401, "api key"),
+    ("PermissionDeniedError", 403, "access"),
+    ("NotFoundError", 404, "model"),
+])
+def test_permanent_provider_errors_become_readable_domain_errors(db_session, org, cls, status, hint):
+    import openai
+
+    from app.core.errors import DomainError
+
+    client = MagicMock()
+    client.chat.completions.parse.side_effect = _api_error(getattr(openai, cls), status)
+    with patch("app.ai.llm.get_client", return_value=client), pytest.raises(DomainError) as ei:
+        _call(org.id)
+    assert ei.value.code == "ai_provider_error"
+    assert hint in ei.value.detail.lower()
+    assert "sk-proj" not in ei.value.detail
+    assert db_session.query(AIRun).one().status == "error"
+
+
+def test_transient_provider_errors_stay_retryable(db_session, org):
+    import openai
+
+    from app.core.errors import DomainError
+
+    client = MagicMock()
+    client.chat.completions.parse.side_effect = _api_error(openai.InternalServerError, 503)
+    with patch("app.ai.llm.get_client", return_value=client), pytest.raises(Exception) as ei:
+        _call(org.id)
+    assert not isinstance(ei.value, DomainError)
+
+
+def test_embed_auth_error_is_a_domain_error(db_session, org):
+    import openai
+
+    from app.core.errors import DomainError
+
+    client = MagicMock()
+    client.embeddings.create.side_effect = _api_error(openai.AuthenticationError, 401)
+    with patch("app.ai.llm.get_client", return_value=client), pytest.raises(DomainError):
+        llm.embed(purpose="embedding", texts=["a"], org_id=org.id)
