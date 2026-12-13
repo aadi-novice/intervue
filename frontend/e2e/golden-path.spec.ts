@@ -16,6 +16,9 @@ const password = `E2e-${run}-Pass!word`;
 
 /** Fails on serious/critical axe violations, listing them so the report says what to fix. */
 async function expectAccessible(page: Page, where: string) {
+  // Let page transitions finish: even reduced motion cross-fades, and a half-faded page fails contrast.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  await page.waitForTimeout(400);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   const report = bad.map((v) => `${v.impact} ${v.id}: ${v.help} (${v.nodes.length}x) e.g. ${v.nodes[0]?.html.slice(0, 160)} ${v.nodes[0]?.any[0]?.message ?? ""}`);
@@ -84,8 +87,9 @@ test("recruiter golden path", async ({ page }) => {
   });
 
   await test.step("upload an interview transcript and analyse it", async () => {
-    await page.goto("/dashboard/candidates");
-    await page.getByRole("link", { name: /Priya Nair/ }).first().click();
+    await page.goto(roleUrl);
+    await page.getByRole("tab", { name: "Ranking" }).click();
+    await page.getByRole("link", { name: "View profile: Priya Nair" }).click();
     await page.waitForURL(/\/candidate\/\d+/);
     await expectAccessible(page, "candidate");
     await page.getByRole("tab", { name: /Interviews/ }).click();

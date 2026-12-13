@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Button, Checkbox, Dialog, DialogContent, Icon, SummaryCard } from "@/components/m3";
 import { RequireRole } from "@/components/require-role";
 import { useSnackbar } from "@/components/m3/snackbar";
@@ -156,6 +157,14 @@ export function CandidateSummaryCard({ card, selected, onSelectedChange, selectD
             </span>
           )}
           {blind && <RevealButton candidateId={card.candidate.id} name={card.candidate.name} />}
+          {/* Hidden while blind: the profile page shows identity. */}
+          {!blind && (
+            <Button variant="text" size="sm" trailingIcon="arrow_forward" asChild>
+              <Link href={`/candidate/${card.candidate.id}`} aria-label={`View profile: ${card.candidate.name}`}>
+                View profile
+              </Link>
+            </Button>
+          )}
         </div>
         <EvidenceList card={card} />
         {onSelectedChange && (
