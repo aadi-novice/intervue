@@ -42,8 +42,29 @@ def send_verification_email(user: User) -> None:
     mailer.send_email(user.email, "Verify your Intervue email", f"Confirm your email: {link}")
 
 
+def _signup_allowed(db: Session, email: str) -> None:
+    mode = settings.public_signup
+    if mode == "open":
+        return
+    if mode == "invite":
+        from sqlalchemy import func
+
+        from app.models.tenancy import Invitation
+
+        pending = (
+            db.query(Invitation)
+            .filter(func.lower(Invitation.email) == email, Invitation.accepted_at.is_(None), Invitation.expires_at > _now())
+            .first()
+        )
+        if pending is not None:
+            return
+        raise AuthError(403, "Sign-up is by invitation only. Ask your team admin for an invite, or try the demo.", "signup_invite_only")
+    raise AuthError(403, "Sign-up is closed on this deployment.", "signup_closed")
+
+
 def register(db: Session, email: str, password: str, full_name: str) -> User:
     email = _norm(email)
+    _signup_allowed(db, email)
     validate_password(password)
     if db.query(User).filter(User.email == email).first():
         raise AuthError(409, "Email already registered", "email_taken")
