@@ -8,7 +8,11 @@ Findings from task A1 (walkthrough of ranking → transcript upload → analysis
 | F16 | Candidate tabs (Overview, Resume, Interviews, Analysis, Activity) and the transcript upload input have no accessible name. | med | C | open (with F11) |
 | F17 | An uploaded-transcript interview shows notetaker copy ("Add a meeting link to use the notetaker…", "recording notice… has not been sent yet"), which does not apply. | low | C | open |
 | F18 | Analysis empty state says it "needs a speaker mapped to the candidate" even when the speaker label equals the candidate's name and analysis runs fine. | low | C | open |
-| F19 | Analysis does not start automatically after a transcript upload; the recruiter must click "Run analysis". | med | B | open (auto-run when resume + candidate speaker exist) |
+| F19 | Analysis does not start automatically after a transcript upload; the recruiter must click "Run analysis". | med | B | open (auto-run when resume + candidate speaker exist); the e2e clicks it and marks the step |
+| F20 | A ranked candidate card has no link to the candidate's profile; the recruiter has to go through Candidates and find them by name. | med | C | open |
+| F21 | axe (wcag2a/aa) on the golden path: `aria-pressed` on the Settings link (critical), account menu and citation chips whose names omit their visible text, match-colour text under 4.5:1. | high (a11y) | A | **fixed** (fix/a11y-axe-findings); e2e now fails on any serious/critical |
+
+F16 note: axe does not flag the candidate tabs or the transcript input (both have names in the DOM). The earlier report came from the Chrome accessibility snapshot reading icon ligature text; confirm with a screen reader before closing.
 
 ## What worked on the first real run (2026-12-13)
 - Rubric suggestion from the JD: 7 sensible criteria, two must-haves, nice-to-haves weighted lowest.
