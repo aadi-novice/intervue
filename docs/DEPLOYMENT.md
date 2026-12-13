@@ -15,8 +15,38 @@ Important: the Next.js rewrite target is baked in at **build** time. Pass `--bui
 | Single server | `docker-compose.prod.yml`, `Caddyfile`, `.env.prod.example` | Caddy terminates TLS (80/443 only), nightly `pg_dump` sidecar, no object store (use S3/R2). Docker-socket access for `BOT_LAUNCHER=docker` is an opt-in with a security caveat (see comments in the file). |
 | Render | `render.yaml` | Web: frontend, backend (pre-deploy `alembic upgrade head`); workers: worker, beat (1), optional bot pool; Render Postgres 16 + Key Value. Secrets are `sync: false`. |
 | AWS | `infra/aws/` | Terraform skeleton, see its README. |
+| **Live: one small VM + Vercel** | `docker-compose.vm.yml` (+ `docker-compose.vm-minio.yml`), `Caddyfile.api`, `deploy/vm-bootstrap.sh`, `deploy/vm-up.sh`, `.env.vm.example` | What https://intervue.ambade.me runs on. See "Live deployment" below. |
 
-None of the Render, AWS or single-server profiles has been deployed. Local compose was run (see below).
+The Render, AWS and single-server profiles have not been deployed. Local compose was run (see below).
+
+## Live deployment (intervue.ambade.me)
+
+```
+browser ── https://intervue.ambade.me ──> Vercel (Next.js, frontend/)
+                                            │  /api/* rewrite (BACKEND_INTERNAL_URL)
+                                            v
+            https://api.intervue.ambade.me ──> GCE e2-micro VM: Caddy ─> backend (uvicorn, 1 worker)
+                                                                  worker (Celery -B, concurrency 1)
+                                                                  Postgres 16 + pgvector, Redis
+                                                                  MinIO (interim; FILES_DOMAIN)
+```
+
+- **Images**: `.github/workflows/images.yml` builds `ghcr.io/aadi-novice/intervue-backend:{sha,latest}` on pushes
+  touching `backend/**`. The VM never builds; it only pulls (1 GB RAM cannot build the image).
+- **VM**: Ubuntu 24.04, 2 GB swap, static external IP. The GCE startup script is one line:
+  `curl -fsSL https://raw.githubusercontent.com/aadi-novice/intervue/integration/prod-readiness/deploy/vm-bootstrap.sh | bash`.
+  On every boot it refreshes the compose/Caddy files in `/opt/intervue` and runs `vm-up.sh`.
+  Secrets live only in `/opt/intervue/.env.vm` (mode 600, copied by scp, never committed).
+- **Redeploy the backend**: `sudo bash /opt/intervue/vm-up.sh --pull`.
+- **Storage**: while `FILES_DOMAIN` is set in `.env.vm`, MinIO runs on the VM behind Caddy; clear it and set the
+  `S3_*` keys to move to Cloudflare R2.
+- **Frontend**: Vercel project `intervue`, production branch `integration/prod-readiness`, env var
+  `BACKEND_INTERNAL_URL=https://api.intervue.ambade.me` (a build-time value: change it, then redeploy).
+- **DNS** (Cloudflare, DNS only, no proxy): `intervue` CNAME to Vercel; `api.intervue` A record to the VM.
+- **Guardrails**: `PUBLIC_SIGNUP=invite`, `AI_DAILY_BUDGET_USD` per org and `AI_GLOBAL_DAILY_BUDGET_USD` (HTTP 429
+  `budget_exceeded` once spent). The first owner account is created with
+  `docker compose ... exec -e BOOTSTRAP_PASSWORD=... backend python -m app.scripts.bootstrap_user --email ... --name ... --org ...`;
+  everyone else joins by invitation.
 
 Local MinIO images: `minio/minio` and `minio/mc` are no longer pullable from Docker Hub/quay.io, so compose uses
 the Chainguard images (`cgr.dev/chainguard/minio`, `minio-client:latest-dev`).
