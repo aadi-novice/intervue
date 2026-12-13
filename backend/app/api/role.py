@@ -9,7 +9,8 @@ from app.services import role_service
 router = APIRouter(prefix="/roles", tags=["Roles"])
 
 
-@router.post("/", response_model=RoleResponse)
+@router.post("", response_model=RoleResponse)
+@router.post("/", response_model=RoleResponse, include_in_schema=False)
 def create_role(
     body: RoleCreate,
     ctx: OrgContext = Depends(require_role("recruiter")),
@@ -18,7 +19,8 @@ def create_role(
     return role_service.create_role(db, ctx, body)
 
 
-@router.get("/", response_model=list[RoleResponse])
+@router.get("", response_model=list[RoleResponse])
+@router.get("/", response_model=list[RoleResponse], include_in_schema=False)
 def list_roles(ctx: OrgContext = Depends(get_org_context), db: Session = Depends(get_db)):
     return role_service.list_roles(db, ctx)
 
