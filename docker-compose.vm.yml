@@ -54,6 +54,10 @@ services:
     <<: *backend
     command: ["celery", "-A", "app.worker.celery_app.celery_app", "worker", "-B", "-s", "/tmp/celerybeat-schedule",
               "-l", "info", "-Q", "default", "--concurrency", "1", "--max-memory-per-child", "300000"]
+    # The backend image's HEALTHCHECK curls :8000, which the worker never serves; a celery ping would cost
+    # a second Python process on a 1 GB VM, so rely on restart: unless-stopped instead.
+    healthcheck:
+      disable: true
     depends_on:
       backend:
         condition: service_healthy
