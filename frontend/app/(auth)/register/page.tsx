@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button, TextField } from "@/components/m3";
 import { FormError, PasswordField, safeNext } from "@/components/auth/auth-ui";
 import { isPasswordValid } from "@/lib/password";
-import { errorMessage, useRegister } from "@/lib/queries/auth";
+import { registerErrorMessage, useRegister } from "@/lib/queries/auth";
 
 function RegisterForm() {
   const router = useRouter();
@@ -38,7 +38,7 @@ function RegisterForm() {
         <p className="mt-1 body-m text-on-surface-variant">Start screening candidates with AI-assisted interviews.</p>
       </div>
 
-      <FormError message={register.isError ? errorMessage(register.error) : null} />
+      <FormError message={register.isError ? registerErrorMessage(register.error) : null} />
 
       <TextField
         label="Full name"
@@ -70,6 +70,11 @@ function RegisterForm() {
         <Link href="/login" className="focus-ring rounded-xs label-l text-primary hover:underline">
           Sign in
         </Link>
+      </p>
+
+      <p className="text-center body-s text-on-surface-variant">
+        We store your name and email to run your account. Ask the site owner to delete your data at any time; uploaded
+        resumes are only visible to your organization.
       </p>
     </form>
   );
