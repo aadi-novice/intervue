@@ -1,0 +1,53 @@
+# Interim object storage on the VM until Cloudflare R2 keys exist. Drop this file from the command to switch to R2.
+#   docker compose -f docker-compose.vm.yml -f docker-compose.vm-minio.yml --env-file .env.vm up -d
+# Browsers download resumes through presigned URLs, so MinIO is published by Caddy on FILES_DOMAIN.
+services:
+  caddy:
+    environment:
+      FILES_DOMAIN: ${FILES_DOMAIN:?set FILES_DOMAIN}
+    volumes:
+      - ./Caddyfile.vm-minio:/etc/caddy/Caddyfile:ro
+
+  minio:
+    # minio/minio is no longer on Docker Hub; Chainguard publishes the maintained image (no curl/mc inside).
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+      MINIO_BROWSER: "off"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /minio/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          read -r line <&3 && [[ "$$line" == *200* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c", "mc alias set local http://minio:9000 \"$$MINIO_USER\" \"$$MINIO_PASS\" && mc mb --ignore-existing local/$$BUCKET && mc anonymous set none local/$$BUCKET"]
+    environment:
+      MINIO_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_PASS: ${S3_SECRET_ACCESS_KEY}
+      BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+
+  backend:
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+
+volumes:
+  minio_data:

@@ -1,0 +1,20 @@
+# Caddyfile.api plus the interim MinIO endpoint (docker-compose.vm-minio.yml).
+{$API_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy backend:8000
+}
+
+{$FILES_DOMAIN} {
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy minio:9000
+}
