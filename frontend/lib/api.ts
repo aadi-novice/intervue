@@ -151,7 +151,10 @@ export interface Role {
 
 export interface PipelineCandidate {
   id: string;
+  /** "Candidate #id" while blind review hides the identity from this user. */
   name: string;
+  /** True when blind review masks this candidate's identity for the current user. */
+  blind?: boolean;
   role: string;
   score: number;
   avatar: string;

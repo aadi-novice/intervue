@@ -35,6 +35,7 @@ import { SummaryCardPanel } from "@/components/ranking/summary-card-panel";
 import { CandidateMatchesCard } from "@/components/ranking/candidate-matches-card";
 import { useCandidateActivity, useInterviews } from "@/lib/queries/interviews";
 import { useQueryClient } from "@tanstack/react-query";
+import { RevealButton } from "@/components/ranking/candidate-summary-card";
 import { ApiError } from "@/lib/api";
 import { isParseFailed, isParsePending } from "@/lib/resume-parse";
 import { ResumeParseFailedBanner } from "@/components/candidate/resume-parse-failed";
@@ -400,6 +401,13 @@ export default function CandidateProfilePage() {
         </Card>
       </StaggerItem>
 
+      {candidate.blind && (
+        <div role="note" className="flex flex-wrap items-center gap-3 rounded-md bg-surface-container-high px-4 py-3 body-m text-on-surface">
+          <Icon name="visibility_off" size={20} />
+          <span className="min-w-0 flex-1">Blind review is on: name, contact details, photo and schools are hidden. Revealing is logged.</span>
+          <RevealButton candidateId={Number(candidate.id)} name={candidate.name} onRevealed={reload} />
+        </div>
+      )}
       <Tabs defaultValue="overview">
         <TabsList variant="secondary">
           <TabsTrigger value="overview">
