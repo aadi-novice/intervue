@@ -25,6 +25,7 @@ storage/
 
 .env.prod
 .env.oracle
+.env.vm
 
 # Celery beat runtime state
 celerybeat-schedule*
