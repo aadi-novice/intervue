@@ -1,0 +1,31 @@
+# End-to-end test overlay: every AI call goes to the deterministic stub (no key, no network, no cost).
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
+x-stub-llm: &stub-llm
+  LLM_BASE_URL: http://llm-stub:8200/v1
+  OPENAI_API_KEY: stub
+  OPENROUTER_API_KEY: ""
+  OPENROUTER_MODEL: ""
+  MODEL_RESUME_PARSE: fake/stub
+  MODEL_ANALYSIS: fake/stub
+  MODEL_RANK: fake/stub
+  EMBEDDING_MODEL: fake/embed
+
+services:
+  postgres:
+    container_name: intervue-e2e-postgres  # base file pins intervue_postgres; let both stacks coexist
+
+  llm-stub:
+    build: ./services/llm-stub
+    image: intervue-llm-stub:dev
+
+  backend:
+    environment: *stub-llm
+    depends_on:
+      llm-stub:
+        condition: service_healthy
+
+  worker:
+    environment: *stub-llm
+
+  beat:
+    environment: *stub-llm
