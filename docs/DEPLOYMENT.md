@@ -53,7 +53,8 @@ browser ── https://intervue.ambade.me ──> Vercel (Next.js, frontend/)
   `REGISTER_GLOBAL_RATE_LIMIT_PER_HOUR` (all visitors, default 60). The visitor IP is read from `CLIENT_IP_HEADER`
   (default `x-real-ip`, which Vercel's rewrite sets); the TCP peer and `X-Forwarded-For` are Vercel's egress IP
   because Caddy replaces `X-Forwarded-For` from untrusted peers. The header is forgeable by direct callers of
-  `api.intervue.ambade.me`, so the global cap is the real ceiling. Login's per-IP limit still keys on the peer.
+  `api.intervue.ambade.me`, so the global cap is the real ceiling. Login's per-IP throttle uses the same visitor IP
+  (its per-email limit still holds if the header is forged).
 
 Local MinIO images: `minio/minio` and `minio/mc` are no longer pullable from Docker Hub/quay.io, so compose uses
 the Chainguard images (`cgr.dev/chainguard/minio`, `minio-client:latest-dev`).

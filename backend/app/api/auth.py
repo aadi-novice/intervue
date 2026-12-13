@@ -94,7 +94,7 @@ def register(
 @router.post("/login", response_model=MeResponse)
 def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     try:
-        user = auth_service.authenticate(db, body.email, body.password, _client_ip(request))
+        user = auth_service.authenticate(db, body.email, body.password, _visitor_ip(request))
     except AuthError as e:
         _raise(e)
     access, refresh = auth_service.issue_session(

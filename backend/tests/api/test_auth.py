@@ -65,6 +65,16 @@ class TestRegisterLogin:
         ok = anon_client.post("/auth/login", json={"email": user.email, "password": PW})
         assert ok.status_code == 429
 
+    def test_login_ip_throttle_is_per_visitor_not_per_proxy(self, anon_client, user):
+        def login(email, pw, ip):
+            return anon_client.post("/auth/login", json={"email": email, "password": pw}, headers={"X-Real-IP": ip})
+
+        for i in range(11):
+            login(f"ghost{i}@example.com", "bad-pass-1", "203.0.113.9")
+        assert login(user.email, PW, "203.0.113.9").status_code == 429
+        # another visitor arriving through the same proxy is not locked out
+        assert login(user.email, PW, "198.51.100.4").status_code == 200
+
 
 class TestRegisterRateLimit:
     def _from(self, c, i, ip):
