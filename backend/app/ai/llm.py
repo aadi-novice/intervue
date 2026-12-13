@@ -97,7 +97,8 @@ def _gateway_extra() -> dict:
 
 
 def compute_cost(model: str, input_tokens: int, output_tokens: int) -> Decimal:
-    price = PRICING.get(model)
+    # Gateways prefix the vendor ("openai/gpt-4.1-mini"); the price is the vendor's.
+    price = PRICING.get(model) or PRICING.get(model.rsplit("/", 1)[-1])
     if price is None:
         log.warning("No pricing for model %s; cost recorded as 0", model)
         return Decimal("0")
@@ -227,7 +228,7 @@ def embed(
     in_t = resp.usage.prompt_tokens if resp.usage else 0
     _record(
         org_id=org_id, purpose=purpose, model=model, prompt_version="-", status="ok", job_id=job_id,
-        input_tokens=in_t, output_tokens=0, cost_usd=compute_cost(model, in_t, 0),
+        input_tokens=in_t, output_tokens=0, cost_usd=_cost(model, resp.usage, in_t, 0),
         latency_ms=int((time.perf_counter() - started) * 1000),
     )
     return [d.embedding for d in sorted(resp.data, key=lambda d: d.index)]
