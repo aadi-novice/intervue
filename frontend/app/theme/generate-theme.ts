@@ -67,7 +67,8 @@ const ROLES: Record<string, DynamicColor> = {
 
 /** Tones used for custom (extension) color groups, matching M3 custom colors. */
 const EXT_TONES = {
-  light: { color: 40, on: 100, container: 90, onContainer: 10 },
+  // 35 (not M3's 40): small score text sits on tinted containers and needs 4.5:1 (axe color-contrast).
+  light: { color: 35, on: 100, container: 90, onContainer: 10 },
   dark: { color: 80, on: 20, container: 30, onContainer: 90 },
 } as const;
 

@@ -35,10 +35,11 @@ export function CitationChips({ interviewId, segmentIds }: { interviewId: number
         <Link
           key={c.id}
           href={c.href}
-          aria-label={`Open transcript segment ${c.id}`}
           className="focus-ring inline-flex h-6 items-center gap-0.5 rounded-sm bg-surface-container-highest px-2 label-s text-primary hover:underline"
         >
+          {/* Name comes from the visible "[n]" plus hidden context (WCAG 2.5.3: label in name). */}
           <Icon name="format_quote" size={14} />[{i + 1}]
+          <span className="sr-only"> open transcript segment {c.id}</span>
         </Link>
         ),
       )}

@@ -28,7 +28,7 @@ describe("AnalysisView", () => {
       />,
     );
     expect(screen.getByText(/Great systems thinking/)).toBeInTheDocument();
-    const links = screen.getAllByRole("link", { name: /Open transcript segment/ });
+    const links = screen.getAllByRole("link", { name: /open transcript segment/i });
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       "/interviews/7?tab=transcript&seg=11",
       "/interviews/7?tab=transcript&seg=12",

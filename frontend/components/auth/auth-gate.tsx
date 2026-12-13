@@ -51,7 +51,7 @@ function OrgSwitcher() {
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Organization: ${org.name}. Switch organization`}
+          aria-label={`${org.name} (switch organization)`}
           className="focus-ring hidden h-8 max-w-48 items-center gap-2 rounded-sm border border-outline-variant px-3 label-l text-on-surface-variant hover:bg-on-surface/8 medium:inline-flex"
         >
           <Icon name="domain" size={18} />
@@ -82,8 +82,9 @@ function AvatarMenu() {
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" aria-label="Account menu" className="focus-ring ms-1 rounded-full">
-          <CandidateAvatar name={user.full_name || user.email} src={user.avatar_url} size="sm" />
+        <button type="button" className="focus-ring ms-1 rounded-full">
+          <span className="sr-only">Account menu</span>
+          <span aria-hidden="true"><CandidateAvatar name={user.full_name || user.email} src={user.avatar_url} size="sm" /></span>
         </button>
       </MenuTrigger>
       <MenuContent align="end" className="min-w-60">
