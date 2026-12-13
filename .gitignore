@@ -32,3 +32,4 @@ celerybeat-schedule*
 # Local test material (keep samples/README.md and the synthetic transcript tracked)
 samples/resumes/*
 !samples/resumes/.gitkeep
+.dev-credentials
