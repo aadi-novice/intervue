@@ -78,8 +78,9 @@ function DefaultAvatarMenu() {
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" aria-label="Account menu" className="focus-ring ms-1 rounded-full">
-          <CandidateAvatar name="Intervue User" size="sm" />
+        <button type="button" className="focus-ring ms-1 rounded-full">
+          <span className="sr-only">Account menu</span>
+          <span aria-hidden="true"><CandidateAvatar name="Intervue User" size="sm" /></span>
         </button>
       </MenuTrigger>
       <MenuContent align="end">

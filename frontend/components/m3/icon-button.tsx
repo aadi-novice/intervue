@@ -58,7 +58,9 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
       type={asChild ? undefined : "button"}
       aria-label={label}
       title={label}
-      aria-pressed={isToggle ? selected : undefined}
+      // A link (asChild) cannot be "pressed"; a selected link is the current page.
+      aria-pressed={isToggle && !asChild ? selected : undefined}
+      aria-current={isToggle && asChild && selected ? "page" : undefined}
       data-selected={isToggle ? String(selected) : undefined}
       disabled={asChild ? undefined : disabled}
       className={cn(iconButtonVariants({ variant, size }), className)}
