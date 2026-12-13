@@ -15,7 +15,7 @@ jobs:
       - run: uv run ruff check app tests
       - run: uv run pytest -q
       - name: LLM stub contract (real OpenAI SDK + prompts + schemas)
-        run: uv run pytest -q ../services/llm-stub/test_stub.py
+        run: uv run python -m pytest -q ../services/llm-stub/test_stub.py  # -m puts backend/ on sys.path for app.ai
 
   frontend:
     runs-on: ubuntu-latest
