@@ -17,6 +17,7 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.errors import DomainError
 from app.core.redact import scrub
 from app.db import session as db_session
 from app.models.ai_run import AIRun
@@ -63,6 +64,27 @@ def embedding_model() -> str:
 
 class LLMError(Exception):
     pass
+
+
+class AIProviderError(DomainError):
+    """The AI provider rejected the request in a way retrying cannot fix (bad key, no access, bad model)."""
+
+    status, code = 502, "ai_provider_error"
+
+
+_PERMANENT = {
+    401: "The AI provider rejected the API key. Check OPENAI_API_KEY / OPENROUTER_API_KEY.",
+    403: "The AI provider denied access for this key (no access to the model or region).",
+    404: "The configured AI model was not found at the provider. Check the MODEL_* / OPENROUTER_MODEL settings.",
+}
+
+
+def _permanent(e: Exception) -> AIProviderError | None:
+    """Map provider errors that will not improve on retry to a readable, secret-free domain error."""
+    status = getattr(e, "status_code", None)
+    if status in _PERMANENT:
+        return AIProviderError(_PERMANENT[status])
+    return None
 
 
 @lru_cache
@@ -196,6 +218,8 @@ def complete_json(
             status="error", error=scrub(str(e)), cache_key=key, job_id=job_id, candidate_id=candidate_id, input_tokens=0, output_tokens=0,
             cost_usd=0, latency_ms=int((time.perf_counter() - started) * 1000),
         )
+        if (perm := _permanent(e)) is not None:
+            raise perm from e
         raise
 
     usage = resp.usage
@@ -224,6 +248,8 @@ def embed(
             error=scrub(str(e)), input_tokens=0, output_tokens=0, cost_usd=0,
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
+        if (perm := _permanent(e)) is not None:
+            raise perm from e
         raise
     in_t = resp.usage.prompt_tokens if resp.usage else 0
     _record(
