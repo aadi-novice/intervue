@@ -9,20 +9,33 @@ from app.models.job import Job
 ACTIVE = ("queued", "running")
 INTERRUPTED = "Interrupted: the background worker stopped before finishing. Please try again."
 
-# How long a job may sit queued/running without an update before we assume its worker died
-# (restart, deploy, OOM). Redis only re-delivers a lost task after its visibility timeout (1 h by
-# default), so without this a dead job keeps its feature locked behind a 409 for that long.
-_STALE_AFTER = {"rank": timedelta(minutes=45), "intake": timedelta(minutes=45), "export": timedelta(minutes=60)}
-_STALE_DEFAULT = timedelta(minutes=15)
+TERMINAL = ("completed", "failed")
+
+# How long a *running* job may go without an update before we assume its worker died (restart,
+# deploy, OOM). Redis only re-delivers a lost task after its visibility timeout (1 h by default), so
+# without this a dead job keeps its feature locked behind a 409 for that long.
+_RUNNING_STALE_AFTER = {
+    "rank": timedelta(minutes=45),
+    "intake": timedelta(minutes=45),
+    "export": timedelta(minutes=60),
+    # waits on the external transcriber: CPU Whisper runs ~1x real time on calls up to 3 h
+    "transcription": timedelta(hours=4),
+}
+_RUNNING_STALE_DEFAULT = timedelta(minutes=15)
+# A *queued* job's message is still in Redis: it is waiting (e.g. behind a bulk import on a one-slot
+# worker), not lost. Only give up after Redis would have re-delivered it.
+_QUEUED_STALE_AFTER = timedelta(hours=2)
 
 
-def stale_after(kind: str) -> timedelta:
-    return _STALE_AFTER.get(kind, _STALE_DEFAULT)
+def stale_after(kind: str, status: str = "running") -> timedelta:
+    if status == "queued":
+        return _QUEUED_STALE_AFTER
+    return _RUNNING_STALE_AFTER.get(kind, _RUNNING_STALE_DEFAULT)
 
 
 def _is_stale(job: Job, now: datetime) -> bool:
     updated = job.updated_at if job.updated_at.tzinfo else job.updated_at.replace(tzinfo=UTC)
-    return now - updated > stale_after(job.kind)
+    return now - updated > stale_after(job.kind, job.status)
 
 
 def _interrupt(db: Session, job: Job) -> None:
@@ -119,18 +132,23 @@ def _announce(db: Session, job: Job) -> None:
 
 def set_status(
     db: Session, job_id: int, status: str, error: str | None = None, result: dict | None = None
-) -> None:
+) -> bool:
+    """Move a job to `status`. A finished job is never re-opened (e.g. by a late, re-delivered task
+    after the reaper failed it): returns False and leaves it untouched."""
     job = db.get(Job, job_id)
     if job is None:
-        return
+        return False
     previous = job.status
+    if previous in TERMINAL and status not in TERMINAL:
+        return False
     job.status = status
     job.error = scrub(error) if error else None
     if result is not None:
         job.result = result
     db.commit()
-    if status in ("completed", "failed") and previous != status:
+    if status in TERMINAL and previous != status:
         _announce(db, job)
+    return True
 
 
 def reap_stale(db: Session) -> int:
