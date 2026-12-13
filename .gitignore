@@ -33,3 +33,4 @@ celerybeat-schedule*
 samples/resumes/*
 !samples/resumes/.gitkeep
 .dev-credentials
+.deploy-secrets
