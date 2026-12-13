@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, navigation } from "@/lib/api";
 import { useAuthStore, type MeResponse } from "@/lib/auth-store";
 
@@ -35,7 +35,7 @@ describe("api client", () => {
     await api.roles.create({ name: "x", experience_level: "senior", experience_required_years: 3 });
 
     const [get, post] = fetchMock.mock.calls;
-    expect(get[0]).toBe("/api/roles/");
+    expect(get[0]).toBe("/api/roles");
     expect(headersOf(get).get("X-CSRF-Token")).toBeNull();
     expect(headersOf(post).get("X-CSRF-Token")).toBe("csrf123");
     expect(headersOf(post).get("Content-Type")).toBe("application/json");
@@ -81,8 +81,8 @@ describe("api client", () => {
     });
 
     const [a, b] = await Promise.all([api.roles.list(), api.candidates.list()]);
-    expect(a).toEqual([{ ok: "/api/roles/" }]);
-    expect(b).toEqual([{ ok: "/api/candidates/" }]);
+    expect(a).toEqual([{ ok: "/api/roles" }]);
+    expect(b).toEqual([{ ok: "/api/candidates" }]);
     expect(refreshCalls).toBe(1);
     // 2 originals + 1 refresh + 2 retries
     expect(fetchMock).toHaveBeenCalledTimes(5);
