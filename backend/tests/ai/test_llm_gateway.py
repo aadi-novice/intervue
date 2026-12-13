@@ -183,3 +183,20 @@ def test_openrouter_apikey_alias(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setenv("OPENROUTER_APIKEY", "abc")
     assert Settings(_env_file=None).openrouter_api_key == "abc"
+
+
+def test_vendor_prefixed_model_uses_base_price():
+    # OpenRouter names models "openai/text-embedding-3-small"; cost must not silently become 0.
+    assert llm.compute_cost("openai/text-embedding-3-small", 1_000_000, 0) == Decimal("0.02")
+    assert llm.compute_cost("openai/gpt-4.1-mini", 1_000_000, 1_000_000) == Decimal("2.00")
+
+
+def test_embed_prefers_gateway_reported_cost(db_session, org):
+    client = MagicMock()
+    client.embeddings.create.return_value = SimpleNamespace(
+        data=[SimpleNamespace(index=0, embedding=[0.1])],
+        usage=SimpleNamespace(prompt_tokens=10, cost=0.00042),
+    )
+    with patch("app.ai.llm.get_client", return_value=client):
+        llm.embed(purpose="embedding", texts=["a"], org_id=org.id)
+    assert db_session.query(AIRun).one().cost_usd == Decimal("0.00042")
