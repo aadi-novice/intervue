@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import time
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
 from typing import TypeVar
@@ -77,6 +78,36 @@ _PERMANENT = {
     403: "The AI provider denied access for this key (no access to the model or region).",
     404: "The configured AI model was not found at the provider. Check the MODEL_* / OPENROUTER_MODEL settings.",
 }
+
+
+class BudgetExceeded(DomainError):
+    """The daily AI spend cap is reached; retrying today will not help."""
+
+    status, code = 429, "budget_exceeded"
+
+
+def _spent_today(org_id: int | None) -> Decimal:
+    from sqlalchemy import func
+
+    day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    s = db_session.SessionLocal()
+    try:
+        q = s.query(func.coalesce(func.sum(AIRun.cost_usd), 0)).filter(AIRun.created_at >= day_start)
+        if org_id is not None:
+            q = q.filter(AIRun.org_id == org_id)
+        return Decimal(str(q.scalar() or 0))
+    finally:
+        s.close()
+
+
+def check_budget(org_id: int) -> None:
+    """Raise BudgetExceeded before a paid call once today's spend reaches a cap."""
+    if settings.ai_daily_budget_usd > 0 and _spent_today(org_id) >= Decimal(str(settings.ai_daily_budget_usd)):
+        raise BudgetExceeded(
+            f"Your organization reached today's AI limit (${settings.ai_daily_budget_usd:.2f}). It resets at 00:00 UTC."
+        )
+    if settings.ai_global_daily_budget_usd > 0 and _spent_today(None) >= Decimal(str(settings.ai_global_daily_budget_usd)):
+        raise BudgetExceeded("This deployment reached today's AI limit. It resets at 00:00 UTC.")
 
 
 def _permanent(e: Exception) -> AIProviderError | None:
@@ -200,6 +231,7 @@ def complete_json(
             )
             return schema.model_validate(hit)
 
+    check_budget(org_id)
     started = time.perf_counter()
     try:
         resp = get_client().chat.completions.parse(
@@ -239,6 +271,7 @@ def embed(
 ) -> list[list[float]]:
     """Embed texts (batched). Records one ai_run for the batch."""
     model = embedding_model()
+    check_budget(org_id)
     started = time.perf_counter()
     try:
         resp = get_client().embeddings.create(model=model, input=texts, **_gateway_extra_embed())

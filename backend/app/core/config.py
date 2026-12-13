@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     model_analysis: str = "gpt-4.1-mini"
     model_rank: str = "gpt-4.1-mini"
     embedding_model: str = "text-embedding-3-small"
+    # Spend guards, checked before every real provider call (cache hits are free). UTC day. 0 = no limit.
+    ai_daily_budget_usd: float = 2.0  # per organization
+    ai_global_daily_budget_usd: float = 0.0  # across all organizations (set on any public deployment)
+
+    # Who may create an account: open | invite (needs a pending invitation for that email) | closed
+    public_signup: str = "open"
 
     # Redis / Celery
     redis_url: str = "redis://localhost:6379/0"
