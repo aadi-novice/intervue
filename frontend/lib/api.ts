@@ -321,17 +321,17 @@ export const api = {
     status: (candidateId: string | number) => req<AnalysisStatus>(`/analysis/candidates/${candidateId}/status`),
   },
   roles: {
-    list: () => req<Role[]>("/roles/"),
+    list: () => req<Role[]>("/roles"),
     create: (body: { name: string; experience_level: string; experience_required_years: number }) =>
-      req<Role>("/roles/", { method: "POST", body: JSON.stringify(body) }),
+      req<Role>("/roles", { method: "POST", body: JSON.stringify(body) }),
     delete: (id: number) => req<void>(`/roles/${id}`, { method: "DELETE" }),
   },
   candidates: {
-    list: () => req<PipelineCandidate[]>("/candidates/"),
+    list: () => req<PipelineCandidate[]>("/candidates"),
     get: (id: string | number) => req<CandidateDetail>(`/candidates/${id}`),
     create: (body: { name: string; email: string; phone?: string; role_id: number }) =>
       req<{ id: number; name: string; email: string; phone: string | null; status: string; role_id: number; created_at: string }>(
-        "/candidates/",
+        "/candidates",
         { method: "POST", body: JSON.stringify(body) },
       ),
     updateStatus: (id: string | number, status: string) =>

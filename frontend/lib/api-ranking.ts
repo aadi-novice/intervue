@@ -348,9 +348,9 @@ const json = (method: string, body?: unknown): RequestInit => ({
 
 export const rankingApi = {
   roles: {
-    list: () => req<RoleFull[]>("/roles/"),
+    list: () => req<RoleFull[]>("/roles"),
     get: (id: number) => req<RoleFull>(`/roles/${id}`),
-    create: (body: RoleInput) => req<RoleFull>("/roles/", json("POST", body)),
+    create: (body: RoleInput) => req<RoleFull>("/roles", json("POST", body)),
     update: (id: number, body: RolePatch) => req<RoleFull>(`/roles/${id}`, json("PATCH", body)),
     remove: (id: number) => req<void>(`/roles/${id}`, json("DELETE")),
   },
@@ -372,7 +372,7 @@ export const rankingApi = {
   },
   compare: (roleId: number, ids: number[]) => req<CompareMatrix>(`/roles/${roleId}/compare?candidate_ids=${ids.join(",")}`),
   candidates: {
-    pool: () => req<PoolCandidate[]>("/candidates/"),
+    pool: () => req<PoolCandidate[]>("/candidates"),
     matches: (id: number | string) => req<MatchOut[]>(`/candidates/${id}/matches`),
     summaryCard: (id: number | string, roleId?: number) =>
       req<SummaryCardData>(`/candidates/${id}/summary-card${roleId != null ? `?role_id=${roleId}` : ""}`),

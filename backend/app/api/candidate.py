@@ -26,7 +26,8 @@ class StatusUpdate(BaseModel):
     status: Stage
 
 
-@router.post("/", response_model=CandidateResponse)
+@router.post("", response_model=CandidateResponse)
+@router.post("/", response_model=CandidateResponse, include_in_schema=False)
 def create_candidate(
     body: CandidateCreate,
     ctx: OrgContext = Depends(require_role("recruiter")),
@@ -38,7 +39,8 @@ def create_candidate(
     return cand
 
 
-@router.get("/", response_model=list[PipelineCandidateResponse])
+@router.get("", response_model=list[PipelineCandidateResponse])
+@router.get("/", response_model=list[PipelineCandidateResponse], include_in_schema=False)
 def list_candidates(ctx: OrgContext = Depends(get_org_context), db: Session = Depends(get_db)):
     return candidate_service.list_pipeline(db, ctx)
 
